@@ -80,14 +80,13 @@ export function usageFromCustomer(state) {
     windows.push({ name: "Credits", used: 0, aside: true, display: "上限未知" })
   }
 
-  const balanceText = meters.length > 0 ? `${fmt(round2(meters.reduce((sum, m) => sum + (num(m.balance) ?? 0), 0)))} credits` : undefined
-
+  // 不再单独给 balance：它和 credits 窗口是同一个数（余额 = 总量 - 已用），
+  // 卡片上会重复成「余额 99.3 credits + 0.7/100 积分」两行。
   return {
     plan,
     ...(customer.name || customer.email ? { user: String(customer.name || customer.email) } : {}),
     ...(periodEnd ? { until: periodEnd } : {}),
     ...(sub ? { renew: sub.cancel_at_period_end ? "off" : "auto" } : {}),
-    ...(balanceText ? { balance: balanceText } : {}),
     windows,
   }
 }

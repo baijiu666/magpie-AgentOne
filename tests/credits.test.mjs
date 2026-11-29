@@ -37,6 +37,11 @@ test("免费档：credits 窗口、used 是百分比、resetsAt 是 ISO", () => 
   assert.equal(win.aside, undefined)
 })
 
+test("不再单列 balance：它和 credits 窗口是同一个数，卡片上会重复", () => {
+  const usage = usageFromCustomer(STATE)
+  assert.equal("balance" in usage, false)
+})
+
 test("付费档：plan 用金额展示，取消续费时 renew=off", () => {
   const usage = usageFromCustomer({
     ...STATE,
