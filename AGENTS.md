@@ -6,7 +6,7 @@ AgentOne（`agent-one.dev`）的 magpie provider。协议全部逆向自
 ## 命令
 
 ```bash
-node --test tests/*.test.mjs   # 52 个单测，不联网
+node --test tests/*.test.mjs   # 53 个单测，不联网
 node scripts/check.mjs         # 合规自查
 node scripts/smoke-live.mjs    # 真机冒烟：读本机钥匙串 → get-session → 额度（不花 credits）
 ```
