@@ -10,21 +10,20 @@ const SESSION = {
   user: { id: "user_test_0000000000000000000001", email: "someone@example.com", name: "白九" },
 }
 
-function json(body, status = 200) {
+function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 }
 
-/** 按 URL 路由的假 fetch。 */
-function router(map) {
+function router(routes) {
   const calls = []
-  const fn = async (url, init = {}) => {
-    const key = Object.keys(map).find((pattern) => String(url).includes(pattern))
+  const fetchImpl = async (url, init = {}) => {
+    const key = Object.keys(routes).find((pattern) => String(url).includes(pattern))
     calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : null, headers: init.headers })
-    if (!key) return json({ error: "not found" }, 404)
-    return map[key](url, init)
+    if (!key) return jsonResponse({ error: "not found" }, 404)
+    return routes[key](url, init)
   }
-  fn.calls = calls
-  return fn
+  fetchImpl.calls = calls
+  return fetchImpl
 }
 
 async function plugin(fetchImpl, extra = {}) {
@@ -32,9 +31,9 @@ async function plugin(fetchImpl, extra = {}) {
 }
 
 test("config：补上 provider，用户已配的内容不动", async () => {
-  const p = await plugin(router({}))
+  const pluginInstance = await plugin(router({}))
   const cfg = {}
-  await p.config(cfg)
+  await pluginInstance.config(cfg)
   assert.equal(cfg.provider.agentone.name, "AgentOne")
   assert.equal(cfg.provider.agentone.api, "https://www.agent-one.dev/api/openai-compat/v1")
   assert.equal(cfg.provider.agentone.npm, "@ai-sdk/openai-compatible")
@@ -42,24 +41,24 @@ test("config：补上 provider，用户已配的内容不动", async () => {
 
   const mine = { name: "mine", models: {} }
   const cfg2 = { provider: { agentone: mine } }
-  await p.config(cfg2)
+  await pluginInstance.config(cfg2)
   assert.equal(cfg2.provider.agentone, mine)
 })
 
 test("三种登录方式都在，且都是 oauth/api", async () => {
-  const p = await plugin(router({}))
-  const labels = p.auth.methods.map((m) => `${m.type}:${m.label}`)
+  const pluginInstance = await plugin(router({}))
+  const labels = pluginInstance.auth.methods.map((m) => `${m.type}:${m.label}`)
   assert.equal(labels.length, 3)
   assert.ok(labels[0].startsWith("oauth:浏览器登录"))
   assert.ok(labels[1].startsWith("oauth:本机导入"))
   assert.ok(labels[2].startsWith("api:"))
-  assert.equal(p.auth.provider, "agentone")
-  assert.ok(p.auth.icon.startsWith("data:image/svg+xml;base64,"))
+  assert.equal(pluginInstance.auth.provider, "agentone")
+  assert.ok(pluginInstance.auth.icon.startsWith("data:image/svg+xml;base64,"))
 })
 
 test("provider.models：网关没有 /models，返回静态的那一个模型", async () => {
-  const p = await plugin(router({}))
-  const models = await p.provider.models({}, {})
+  const pluginInstance = await plugin(router({}))
+  const models = await pluginInstance.provider.models({}, {})
   assert.deepEqual(Object.keys(models), ["agent-one-auto"])
   const entry = models["agent-one-auto"]
   assert.equal(entry.limit.context, 100000)
@@ -72,7 +71,7 @@ test("浏览器登录：authorize 给授权页，callback 轮询后校验 token"
   let polls = 0
   const fetchImpl = router({
     "device/code": () =>
-      json({
+      jsonResponse({
         device_code: "dev-1",
         user_code: "947APGXZ",
         verification_uri: "https://www.agent-one.dev/device",
@@ -80,11 +79,11 @@ test("浏览器登录：authorize 给授权页，callback 轮询后校验 token"
         expires_in: 1800,
         interval: 5,
       }),
-    "device/token": () => (++polls < 3 ? json({ error: "authorization_pending" }, 400) : json({ access_token: TOKEN })),
-    "get-session": () => json(SESSION),
+    "device/token": () => (++polls < 3 ? jsonResponse({ error: "authorization_pending" }, 400) : jsonResponse({ access_token: TOKEN })),
+    "get-session": () => jsonResponse(SESSION),
   })
-  const p = await plugin(fetchImpl, { sleep: async () => {} })
-  const flow = await p.auth.methods[0].authorize()
+  const pluginInstance = await plugin(fetchImpl, { sleep: async () => {} })
+  const flow = await pluginInstance.auth.methods[0].authorize()
   assert.equal(flow.url, "https://www.agent-one.dev/device?user_code=947APGXZ")
   assert.equal(flow.opened, false)
   assert.match(flow.instructions, /947APGXZ/)
@@ -98,8 +97,8 @@ test("浏览器登录：authorize 给授权页，callback 轮询后校验 token"
 })
 
 test("浏览器登录：设备码申请失败时 authorize 抛错（宿主显示原因）", async () => {
-  const p = await plugin(router({ "device/code": () => json({ error: "invalid_client" }, 400) }))
-  await assert.rejects(() => p.auth.methods[0].authorize(), /申请设备码失败/)
+  const pluginInstance = await plugin(router({ "device/code": () => jsonResponse({ error: "invalid_client" }, 400) }))
+  await assert.rejects(() => pluginInstance.auth.methods[0].authorize(), /申请设备码失败/)
 })
 
 test("本机导入：读钥匙串 → get-session 校验 → success", async () => {
@@ -108,8 +107,8 @@ test("本机导入：读钥匙串 → get-session 校验 → success", async () 
     opts.env?.MAGPIE_AGENTONE_TARGET === "agent-one-web-auth-token.dev.agent-one"
       ? { code: 0, stdout: blob, stderr: "" }
       : { code: 3, stdout: "", stderr: "" }
-  const p = await plugin(router({ "get-session": () => json(SESSION) }), { run })
-  const flow = await p.auth.methods[1].authorize()
+  const pluginInstance = await plugin(router({ "get-session": () => jsonResponse(SESSION) }), { run })
+  const flow = await pluginInstance.auth.methods[1].authorize()
   assert.equal(flow.opened, true)
   assert.equal(flow.url, "")
   assert.match(flow.instructions, /Windows 凭据管理器/)
@@ -120,8 +119,8 @@ test("本机导入：读钥匙串 → get-session 校验 → success", async () 
 
 test("本机导入：没有登录态时 callback 返回 failed，文案说清怎么补救", async () => {
   const run = async () => ({ code: 3, stdout: "", stderr: "" })
-  const p = await plugin(router({}), { run })
-  const flow = await p.auth.methods[1].authorize()
+  const pluginInstance = await plugin(router({}), { run })
+  const flow = await pluginInstance.auth.methods[1].authorize()
   assert.match(flow.instructions, /没有找到本机登录态/)
   const result = await flow.callback()
   assert.equal(result.type, "failed")
@@ -130,19 +129,19 @@ test("本机导入：没有登录态时 callback 返回 failed，文案说清怎
 
 test("token 失效时登录失败而不是静默成功", async () => {
   const blob = Buffer.from(`${JSON.stringify(TOKEN)}\u0000`, "utf16le").toString("base64")
-  const p = await plugin(router({ "get-session": () => json({ error: "unauthorized" }, 401) }), {
+  const pluginInstance = await plugin(router({ "get-session": () => jsonResponse({ error: "unauthorized" }, 401) }), {
     run: async () => ({ code: 0, stdout: blob, stderr: "" }),
   })
-  const flow = await p.auth.methods[1].authorize()
+  const flow = await pluginInstance.auth.methods[1].authorize()
   const result = await flow.callback()
   assert.equal(result.type, "failed")
   assert.match(result.error, /已经失效/)
 })
 
 test("loader：给 baseURL / apiKey / UA，并把 model 收敛到 agent-one-auto", async () => {
-  const fetchImpl = router({ "chat/completions": () => json({ choices: [] }) })
-  const p = await plugin(fetchImpl)
-  const loaded = await p.auth.loader(async () => ({ access: TOKEN }))
+  const fetchImpl = router({ "chat/completions": () => jsonResponse({ choices: [] }) })
+  const pluginInstance = await plugin(fetchImpl)
+  const loaded = await pluginInstance.auth.loader(async () => ({ access: TOKEN }))
   assert.equal(loaded.baseURL, "https://www.agent-one.dev/api/openai-compat/v1")
   assert.equal(loaded.apiKey, TOKEN)
   assert.match(loaded.headers["user-agent"], /^magpie-agentone\//)
@@ -157,8 +156,8 @@ test("loader：给 baseURL / apiKey / UA，并把 model 收敛到 agent-one-auto
 
 test("loader：不认识的模型直接 404（别让宿主去试）", async () => {
   const fetchImpl = router({})
-  const p = await plugin(fetchImpl)
-  const loaded = await p.auth.loader(async () => ({ access: TOKEN }))
+  const pluginInstance = await plugin(fetchImpl)
+  const loaded = await pluginInstance.auth.loader(async () => ({ access: TOKEN }))
   const res = await loaded.fetch("https://www.agent-one.dev/api/openai-compat/v1/chat/completions", {
     method: "POST",
     body: JSON.stringify({ model: "gpt-5", messages: [] }),
@@ -172,10 +171,10 @@ test("loader：不认识的模型直接 404（别让宿主去试）", async () =
 test("loader：上游 400 Model unavailable 翻成 404", async () => {
   const fetchImpl = router({
     "chat/completions": () =>
-      json({ error: { message: 'Model unavailable. Switch to "AgentOne Auto"', type: "invalid_request_error" } }, 400),
+      jsonResponse({ error: { message: 'Model unavailable. Switch to "AgentOne Auto"', type: "invalid_request_error" } }, 400),
   })
-  const p = await plugin(fetchImpl)
-  const loaded = await p.auth.loader(async () => ({ access: TOKEN }))
+  const pluginInstance = await plugin(fetchImpl)
+  const loaded = await pluginInstance.auth.loader(async () => ({ access: TOKEN }))
   const res = await loaded.fetch("https://www.agent-one.dev/api/openai-compat/v1/chat/completions", {
     method: "POST",
     body: JSON.stringify({ model: "agent-one-auto", messages: [] }),
@@ -186,22 +185,22 @@ test("loader：上游 400 Model unavailable 翻成 404", async () => {
 })
 
 test("loader：没有登录态时 apiKey 为空（让上游自己回 401）", async () => {
-  const p = await plugin(router({}))
-  const loaded = await p.auth.loader(async () => ({}))
+  const pluginInstance = await plugin(router({}))
+  const loaded = await pluginInstance.auth.loader(async () => ({}))
   assert.equal(loaded.apiKey, "")
 })
 
 test("usage：走 customer/state，给出 credits 窗口", async () => {
   const fetchImpl = router({
     "customer/state": () =>
-      json({
+      jsonResponse({
         name: "白九",
         active_subscriptions: [{ amount: 0, currency: "usd", recurring_interval: "month", current_period_end: "2026-12-29T06:20:00.779466Z" }],
         active_meters: [{ consumed_units: 0.4, credited_units: 100, balance: 99.6 }],
       }),
   })
-  const p = await plugin(fetchImpl)
-  const usage = await p.auth.usage(async () => ({ access: TOKEN }))
+  const pluginInstance = await plugin(fetchImpl)
+  const usage = await pluginInstance.auth.usage(async () => ({ access: TOKEN }))
   assert.equal(usage.plan, "Free")
   assert.equal(usage.windows[0].used, 0.4)
   assert.equal(usage.windows[0].limit, 100)
@@ -211,25 +210,24 @@ test("refresh：本机 token 变了且是同一账号 → 换上；换号不覆�
   const newToken = "TESTONLYbbbbbbbbbbbbbbbbbbbbbbbb"
   const blobFor = (token) => Buffer.from(`${JSON.stringify(token)}\u0000`, "utf16le").toString("base64")
 
-  const make = (user) =>
+  const makePlugin = (user) =>
     plugin(
       router({
-        "get-session": () => json({ session: { expiresAt: "2026-12-06T06:20:08.668Z" }, user }),
-        "customer/state": () => json({}),
+        "get-session": () => jsonResponse({ session: { expiresAt: "2026-12-06T06:20:08.668Z" }, user }),
+        "customer/state": () => jsonResponse({}),
       }),
       { run: async () => ({ code: 0, stdout: blobFor(newToken), stderr: "" }) }
     )
 
-  const sameUser = await make({ id: "u1", email: "someone@example.com" })
+  const sameUser = await makePlugin({ id: "u1", email: "someone@example.com" })
   const renewed = await sameUser.auth.refresh({ access: TOKEN, uid: "u1" })
   assert.equal(renewed.access, newToken)
   assert.equal(renewed.uid, "u1")
 
-  const otherUser = await make({ id: "u2", email: "other@example.com" })
+  const otherUser = await makePlugin({ id: "u2", email: "other@example.com" })
   const skipped = await otherUser.auth.refresh({ access: TOKEN, uid: "u1" })
   assert.equal(skipped, undefined)
 
-  // token 没变就不用动
   const unchanged = await plugin(router({}), { run: async () => ({ code: 0, stdout: blobFor(TOKEN), stderr: "" }) })
   assert.equal(await unchanged.auth.refresh({ access: TOKEN }), undefined)
 })
