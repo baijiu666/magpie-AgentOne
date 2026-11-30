@@ -10,18 +10,17 @@ function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 }
 
-/** 依序吐出预置响应，并记录每次请求的 body。 */
 function fakeFetch(responses) {
   const calls = []
   let index = 0
-  const fn = async (url, init) => {
+  const fetchImpl = async (url, init) => {
     calls.push({ url, body: init?.body ? JSON.parse(init.body) : null, headers: init?.headers })
     const next = responses[Math.min(index, responses.length - 1)]
     index += 1
     return typeof next === "function" ? next(url, init) : next
   }
-  fn.calls = calls
-  return fn
+  fetchImpl.calls = calls
+  return fetchImpl
 }
 
 test("requestDeviceCode: 解析服务端字段（实测形状）", async () => {

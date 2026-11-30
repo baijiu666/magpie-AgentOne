@@ -1,7 +1,7 @@
 {
   "name": "@baijiu666/magpie-agentone",
   "version": "0.1.1",
-  "description": "magpie provider for AgentOne (agent-one.dev): sign in through the browser with the account's device code, or import the token of an AgentOne desktop already signed in on this machine (Windows credential store / macOS Keychain / Linux Secret Service), then run agent-one-auto over the OpenAI-compatible gateway.",
+  "description": "magpie provider for AgentOne (agent-one.dev). Sign in through the browser with a device code. Or import the token from an AgentOne desktop that is already signed in on this machine (Windows credential store, macOS Keychain, Linux Secret Service). The plugin sends agent-one-auto requests to the OpenAI-compatible gateway.",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",

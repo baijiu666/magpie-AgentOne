@@ -8,7 +8,6 @@ import { decodeWindowsBlob, importLocalToken } from "../src/local.mjs"
 
 const TOKEN = "TESTONLYaaaaaaaaaaaaaaaaaaaaaaaa"
 
-/** Windows 的 blob：UTF-16LE 的 `"<token>"`，尾部可能带 \0。 */
 function windowsBlob(secret) {
   return Buffer.from(`${JSON.stringify(secret)}\u0000`, "utf16le").toString("base64")
 }
