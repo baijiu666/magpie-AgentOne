@@ -35,9 +35,7 @@ export function normalizeSecret(raw) {
       try {
         const parsed = JSON.parse(value)
         if (parsed && typeof parsed === "object") return normalizeSecret(parsed)
-      } catch {
-        /* 不是 JSON 就按原文处理 */
-      }
+      } catch {}
     }
   }
   if (typeof value === "object" && value !== null) {

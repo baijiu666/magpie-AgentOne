@@ -9,7 +9,7 @@ import { AgentOneError, CODES } from "./errors.mjs"
 export const JSON_HEADERS = Object.freeze({ "content-type": "application/json", accept: "application/json" })
 
 /**
- * @returns {Promise<{status:number, ok:boolean, json:any, text:string, headers:Headers}>}
+ * @returns {Promise<{status:number, ok:boolean, json:any, text:string}>}
  */
 export async function request(url, options = {}) {
   const {
@@ -66,7 +66,7 @@ export async function request(url, options = {}) {
       json = null
     }
   }
-  return { status: res.status, ok: res.ok, json, text, headers: res.headers }
+  return { status: res.status, ok: res.ok, json, text }
 }
 
 async function safeText(res) {

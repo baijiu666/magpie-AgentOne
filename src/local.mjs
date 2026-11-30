@@ -18,7 +18,7 @@
 
 import os from "node:os"
 import path from "node:path"
-import fs from "node:fs"
+import { readFile } from "node:fs/promises"
 
 import { normalizeSecret, looksLikeToken } from "./session.mjs"
 
@@ -81,7 +81,6 @@ export function defaultRun(file, args = [], { env = process.env, timeout = RUN_T
 }
 
 /**
- * 读本机登录态。
  * @returns {Promise<{token:string, source:string, key:string, service:string, notes:string[]}>}
  *          token 为空表示没找到；notes 是给用户看的原因（永不含 secret）。
  */
@@ -100,12 +99,11 @@ export async function importLocalToken({
   if (looksLikeToken(fromEnv)) {
     return { token: fromEnv, source: ENV_TOKEN, key: "", service: "", notes }
   }
-  const fromFile = readTokenFile({ env, home, notes })
+  const fromFile = await readTokenFile({ env, home })
   if (looksLikeToken(fromFile)) {
     return { token: fromFile, source: "token file", key: "", service: "", notes }
   }
 
-  // ② 平台钥匙串。
   if (platform === "win32") {
     const hit = await fromWindowsCredential(exec, notes)
     if (hit) return hit
@@ -122,7 +120,7 @@ export async function importLocalToken({
   return { token: "", source: "", key: "", service: "", notes }
 }
 
-function readTokenFile({ env, home, notes }) {
+async function readTokenFile({ env, home }) {
   const candidates = []
   if (env.AGENTONE_TOKEN_FILE) candidates.push(env.AGENTONE_TOKEN_FILE)
   const configHome = env.XDG_CONFIG_HOME || path.join(home, ".config")
@@ -130,12 +128,10 @@ function readTokenFile({ env, home, notes }) {
   candidates.push(path.join(home, ".agentone", "token"))
   for (const file of candidates) {
     try {
-      const text = fs.readFileSync(file, "utf8")
+      const text = await readFile(file, "utf8")
       const token = normalizeSecret(text)
       if (looksLikeToken(token)) return token
-    } catch {
-      /* 没有就下一个 */
-    }
+    } catch {}
   }
   return ""
 }

@@ -20,7 +20,6 @@ import {
   SDK,
   clientHeaders,
   modelsForConfig,
-  modelsForProvider,
   stripModelPrefix,
 } from "./src/provider.mjs"
 import { requestDeviceCode, waitForDeviceToken } from "./src/device.mjs"
@@ -43,7 +42,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
   // 轮询间隔的 sleep 可以注入：单测里不该真的等 5 秒。
   const sleepOpt = typeof options?.sleep === "function" ? { sleep: options.sleep } : {}
 
-  /** 拿到 token 之后统一校验：换出账号名与过期时间，或抛错。 */
+  /** 三条登录路径共用这段校验。 */
   const complete = async (rawToken) => {
     const token = normalizeSecret(rawToken)
     if (!looksLikeToken(token)) {
@@ -59,7 +58,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     return successOf(token, session.session, session.user)
   }
 
-  /** callback 里的 try/catch 只写一份。 */
   const guard = (fn) => async (...args) => {
     try {
       return await fn(...args)
@@ -262,7 +260,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
       id: PROVIDER,
       async models() {
         // 网关没有 /models（实测 404），客户端的目录也是硬编码的一个条目。
-        return modelsForProvider()
+        return modelsForConfig()
       },
     },
   }

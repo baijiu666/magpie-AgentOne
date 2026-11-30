@@ -85,9 +85,6 @@ export function modelsForConfig() {
   return { [MODEL_ID]: modelEntry() }
 }
 
-/** provider.models 的静态兜底：网关没有 /models，所以这里就是全部答案。 */
-export const modelsForProvider = modelsForConfig
-
 /** magpie 可能把 `agentone/agent-one-auto` 整串递过来；上游只认裸 id。 */
 export function stripModelPrefix(model) {
   const raw = String(model ?? "").trim()
