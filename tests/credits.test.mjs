@@ -63,12 +63,39 @@ test("超额：used 可以 > 100", () => {
   assert.equal(usage.windows[0].used, 120)
 })
 
-test("没有 meter：一条 aside 文本窗口，仍有 used", () => {
+test("没有 meter：不出假窗口", () => {
   const usage = usageFromCustomer({ ...STATE, active_meters: [] })
+  assert.deepEqual(usage.windows, [])
+})
+
+test("没有上限但有余额：给可路由的钱包窗口，不带 used/amount/limit", () => {
+  const usage = usageFromCustomer({ ...STATE, active_meters: [{ consumed_units: 12.5, credited_units: 0, balance: 87.5 }] })
   const [win] = usage.windows
-  assert.equal(win.aside, true)
-  assert.equal(win.used, 0)
-  assert.equal(win.display, "上限未知")
+  assert.equal(win.name, "Credits")
+  assert.equal(win.balance, 87.5)
+  assert.equal(win.unit, "Credits")
+  assert.equal(win.display, "87.5 credits")
+  assert.equal("used" in win, false)
+  assert.equal("aside" in win, false)
+  assert.equal("amount" in win, false)
+  assert.equal("limit" in win, false)
+})
+
+test("钱包窗口：多个无上限 meter 的余额相加", () => {
+  const usage = usageFromCustomer({
+    ...STATE,
+    active_meters: [
+      { consumed_units: 1, credited_units: 0, balance: 40 },
+      { consumed_units: 2, credited_units: 0, balance: 60.5 },
+    ],
+  })
+  assert.equal(usage.windows.length, 1)
+  assert.equal(usage.windows[0].balance, 100.5)
+})
+
+test("meter 只有消耗没有余额：同样不出窗口", () => {
+  const usage = usageFromCustomer({ ...STATE, active_meters: [{ consumed_units: 3 }] })
+  assert.deepEqual(usage.windows, [])
 })
 
 test("多个 meter：合并 credited/consumed", () => {

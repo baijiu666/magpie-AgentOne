@@ -55,8 +55,9 @@ Linux 上 keyring 不可用时，用户可写 `$XDG_CONFIG_HOME/agentone/token` 
 
 1. **不伪造 refresh**：AgentOne 没有 refresh_token。续期只有一条路 —— 重读本机钥匙串，且必须是同一个 `uid`。
 2. **模型只有一个**：多出来的 id 一律 404（`model_not_found`），别让宿主拿错 id 去打上游。
-3. **`used` 必填**：额度窗口没有 `used` 会被宿主当成 0%，耗尽的号会被顶到路由队首。
-   也别单列 `balance`：余额 = 总量 − 已用，和 credits 窗口是同一个数，卡片上会重复成两行。
+3. **不给假窗口**：没有 `active_meters` 时不出额度窗口 —— 没有余额、没有上限的行只是空标签。
+   有余额但没有上限时给钱包窗口（`balance` + `unit`），宿主会让它参与路由。
+   进度窗口照旧必须有有限 `used`，也别在同一张卡片里再单列 `balance`（余额 = 总量 − 已用，会重复成两行）。
 4. **5xx 不算登录失败**：设备码轮询里网关抖动要继续等，只有 4xx 的原话、`access_denied`、`expired_token` 才是失败。
 5. **不落盘 token**：token 只走 magpie 的账号存储；日志/测试/文档里只打长度与前缀。
 

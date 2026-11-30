@@ -85,4 +85,4 @@ active_meters[0]        = { consumed_units:0.4, credited_units:100, balance:99.6
 ```
 
 - 免费档 100 credits/月，按自然月重置；每花一次都累加 `consumed_units`。
-- usage 窗口必须有有限的 `used`；没有 meter 时用 aside 窗口，只展示不参与路由。
+- 进度窗口必须有有限的 `used`；只有余额没有上限时给钱包窗口（`balance`），没有 meter 时不出窗口。
