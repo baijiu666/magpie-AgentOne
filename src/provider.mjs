@@ -18,8 +18,6 @@ export const SDK = "@ai-sdk/openai-compatible"
 
 /** 官方客户端的 OAuth client_id（POST /api/auth/device/code 里的 client_id）。 */
 export const CLIENT_ID = "agent-one-desktop"
-/** 官方客户端版本；只用于 user-agent，服务端不校验。 */
-export const CLIENT_VERSION = "1.3.1"
 
 /** better-auth 的端点（baseURL 就是 ORIGIN，没有 /api/auth 前缀的 basePath 变量）。 */
 export const DEVICE_CODE_PATH = "/api/auth/device/code"

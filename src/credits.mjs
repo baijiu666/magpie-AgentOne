@@ -13,7 +13,6 @@
 
 import { CUSTOMER_STATE_PATH, ORIGIN, REQUEST_TIMEOUT_MS } from "./provider.mjs"
 import { request } from "./http.mjs"
-import { CODES } from "./errors.mjs"
 
 export async function readCustomerState(token, { fetchImpl = globalThis.fetch, origin = ORIGIN, timeout = REQUEST_TIMEOUT_MS } = {}) {
   const res = await request(`${origin}${CUSTOMER_STATE_PATH}`, {
@@ -123,4 +122,3 @@ export async function readUsage(token, { fetchImpl = globalThis.fetch } = {}) {
   }
 }
 
-export { CODES }

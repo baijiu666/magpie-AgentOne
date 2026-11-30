@@ -7,7 +7,6 @@ export const CODES = Object.freeze({
   DEVICE_EXPIRED: "device_code_expired",
   DEVICE_DENIED: "device_code_denied",
   LOCAL_NOT_FOUND: "local_token_not_found",
-  LOCAL_UNSUPPORTED: "local_import_unsupported",
   BAD_TOKEN: "invalid_token",
   NETWORK: "network_error",
   UPSTREAM: "upstream_error",

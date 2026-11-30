@@ -36,6 +36,7 @@ export async function request(url, options = {}) {
   }
 
   let res
+  let text
   try {
     res = await fetchImpl(url, {
       method,
@@ -48,6 +49,7 @@ export async function request(url, options = {}) {
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
       signal: controller.signal,
     })
+    text = await safeText(res)
   } catch (error) {
     if (outer?.aborted) throw error
     throw new AgentOneError(CODES.NETWORK, `请求 ${url} 失败：${errorText(error)}`, { cause: error })
@@ -56,7 +58,6 @@ export async function request(url, options = {}) {
     outer?.removeEventListener?.("abort", onAbort)
   }
 
-  const text = await safeText(res)
   let json = null
   if (text) {
     try {

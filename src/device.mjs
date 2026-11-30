@@ -36,10 +36,11 @@ export async function requestDeviceCode({
     timeout,
   })
   const payload = res.json ?? {}
+  const detail = upstreamMessage(payload, res.text)
   if (res.status >= 400 || !payload.device_code) {
     throw new AgentOneError(
       CODES.UPSTREAM,
-      `申请设备码失败：HTTP ${res.status}${upstreamMessage(payload, res.text) ? ` · ${upstreamMessage(payload, res.text)}` : ""}`
+      `申请设备码失败：HTTP ${res.status}${detail ? ` · ${detail}` : ""}`
     )
   }
   const interval = Number(payload.interval)

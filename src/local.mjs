@@ -21,10 +21,7 @@ import path from "node:path"
 import fs from "node:fs"
 
 import { normalizeSecret, looksLikeToken } from "./session.mjs"
-import { CODES } from "./errors.mjs"
 
-/** 应用 identifier，也是钥匙串里的 service。 */
-export const SERVICE = "dev.agent-one"
 /** 桌面端用过的 identifier（安装包里还有这一串，做个兜底）。 */
 export const ALT_SERVICES = ["dev.agent-one", "com.agentone.app"]
 /** 两个 key 值一样，按「登录态本体优先」的顺序试。 */
@@ -326,9 +323,3 @@ function trimError(stderr) {
   return text ? ` · ${text.slice(0, 160)}` : ""
 }
 
-/** 给用户看的一句话：找不到时到底为什么。 */
-export function localImportHint(result) {
-  if (result?.token) return ""
-  const detail = (result?.notes ?? []).filter(Boolean).slice(-2).join("；")
-  return `${CODES.LOCAL_NOT_FOUND}: 本机没有找到 AgentOne 登录态${detail ? `（${detail}）` : ""}`
-}

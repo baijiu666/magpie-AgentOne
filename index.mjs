@@ -28,12 +28,10 @@ import { importLocalToken } from "./src/local.mjs"
 import { getSession, successOf, tokenOf, normalizeSecret, looksLikeToken } from "./src/session.mjs"
 import { readUsage } from "./src/credits.mjs"
 import { AgentOneError, CODES, errorResponse, upstreamMessage } from "./src/errors.mjs"
+import { errorText } from "./src/http.mjs"
 
 const VERSION = createRequire(import.meta.url)("./package.json").version
 
-function errorText(error) {
-  return String(error?.message ?? error ?? "登录失败")
-}
 
 export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
   const fetchImpl = typeof options?.fetch === "function" ? options.fetch : globalThis.fetch
@@ -66,7 +64,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     try {
       return await fn(...args)
     } catch (error) {
-      return { type: "failed", error: errorText(error) }
+      return { type: "failed", error: errorText(error) || "登录失败" }
     }
   }
 
@@ -272,13 +270,3 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
 
 export default AgentOneAuthPlugin
 
-export const _internal = Object.freeze({
-  PROVIDER,
-  PROVIDER_NAME,
-  BASE,
-  MODEL_ID,
-  VERSION,
-  modelsForConfig,
-  modelsForProvider,
-  stripModelPrefix,
-})
