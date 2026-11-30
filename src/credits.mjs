@@ -1,19 +1,7 @@
-// src/credits.mjs —— 额度：GET /api/auth/customer/state → magpie 的 usage 形状。
-//
-// 官方客户端就是用这个接口画「Plan / credits」的（reverse: `vu.customer.state()`），
-// 它返回 Polar 的 customer 结构。2026-11-29 实测（免费账号）：
-//
-//   active_subscriptions[0] = { status:"active", amount:0, currency:"usd",
-//                               recurring_interval:"month",
-//                               current_period_end:"2026-12-29T06:20:00.779466Z",
-//                               cancel_at_period_end:false }
-//   active_meters[0]        = { consumed_units:0.4, credited_units:100, balance:99.6 }
-//
-// ⇒ 免费档 100 credits/月，按自然月重置；每花一次都在 consumed_units 上累加。
+// 额度：GET /api/auth/customer/state → magpie usage。Polar 字段实测见 docs/protocol.md。
 
 import { CUSTOMER_STATE_PATH, ORIGIN, REQUEST_TIMEOUT_MS } from "./provider.mjs"
 import { request } from "./http.mjs"
-import { CODES } from "./errors.mjs"
 
 export async function readCustomerState(token, { fetchImpl = globalThis.fetch, origin = ORIGIN, timeout = REQUEST_TIMEOUT_MS } = {}) {
   const res = await request(`${origin}${CUSTOMER_STATE_PATH}`, {
@@ -34,7 +22,6 @@ function isoOr(value) {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined
 }
 
-/** 把 Polar 的 customer 折叠成 magpie 的 usage。纯函数，便于单测。 */
 export function usageFromCustomer(state) {
   const customer = state && typeof state === "object" ? state : {}
   const sub = Array.isArray(customer.active_subscriptions) ? customer.active_subscriptions[0] : null
@@ -65,7 +52,7 @@ export function usageFromCustomer(state) {
     consumed = round2(consumed)
     credited = round2(credited)
     balance = round2(balance)
-    // used 必填：耗尽的号要能沉底，不能因为「没上报」被当成 0%（HOOKS §十一）。
+    // used 必填：耗尽的号要能沉底，不能因为没上报被当成 0%。
     const used = hasLimit ? Math.max(0, round2((consumed / credited) * 100)) : 0
     windows.push({
       name: "Credits",
@@ -80,8 +67,7 @@ export function usageFromCustomer(state) {
     windows.push({ name: "Credits", used: 0, aside: true, display: "上限未知" })
   }
 
-  // 不再单独给 balance：它和 credits 窗口是同一个数（余额 = 总量 - 已用），
-  // 卡片上会重复成「余额 99.3 credits + 0.7/100 积分」两行。
+  // 不再单独给 balance：它和 credits 窗口是同一个数，卡片会重复成两行。
   return {
     plan,
     ...(customer.name || customer.email ? { user: String(customer.name || customer.email) } : {}),
@@ -99,9 +85,6 @@ function fmt(value) {
   return Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })
 }
 
-/**
- * auth.usage 的实现：读不到就退化成一条 error 文案，绝不返回空 windows 让卡片显示「剩余 100%」。
- */
 export async function readUsage(token, { fetchImpl = globalThis.fetch } = {}) {
   if (!token) return { windows: [], error: "没有登录态", signIn: "expired" }
   let res
@@ -123,4 +106,3 @@ export async function readUsage(token, { fetchImpl = globalThis.fetch } = {}) {
   }
 }
 
-export { CODES }

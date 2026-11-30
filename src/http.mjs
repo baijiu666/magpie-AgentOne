@@ -1,16 +1,9 @@
-// src/http.mjs —— 所有出站 JSON 请求的唯一出口。
-//
-// 只做三件事：拼头、超时、把 body 读成 {json, text}。真正的业务判断留给调用方，
-// 因为 better-auth 用 400 + {"error":"authorization_pending"} 表达「还没授权」，
-// 这不是失败。
+// 所有出站 JSON 请求的唯一出口；better-auth 的 pending 语义见 docs/protocol.md。
 
 import { AgentOneError, CODES } from "./errors.mjs"
 
 export const JSON_HEADERS = Object.freeze({ "content-type": "application/json", accept: "application/json" })
 
-/**
- * @returns {Promise<{status:number, ok:boolean, json:any, text:string, headers:Headers}>}
- */
 export async function request(url, options = {}) {
   const {
     method = "GET",
@@ -36,6 +29,7 @@ export async function request(url, options = {}) {
   }
 
   let res
+  let text
   try {
     res = await fetchImpl(url, {
       method,
@@ -48,6 +42,7 @@ export async function request(url, options = {}) {
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
       signal: controller.signal,
     })
+    text = await safeText(res)
   } catch (error) {
     if (outer?.aborted) throw error
     throw new AgentOneError(CODES.NETWORK, `请求 ${url} 失败：${errorText(error)}`, { cause: error })
@@ -56,7 +51,6 @@ export async function request(url, options = {}) {
     outer?.removeEventListener?.("abort", onAbort)
   }
 
-  const text = await safeText(res)
   let json = null
   if (text) {
     try {
@@ -65,7 +59,7 @@ export async function request(url, options = {}) {
       json = null
     }
   }
-  return { status: res.status, ok: res.ok, json, text, headers: res.headers }
+  return { status: res.status, ok: res.ok, json, text }
 }
 
 async function safeText(res) {
