@@ -1,5 +1,5 @@
 {
-  "package": "magpie-agentone",
+  "package": "@baijiu666/magpie-agentone",
   "name": "magpie-AgentOne",
   "providers": [
     "agentone"

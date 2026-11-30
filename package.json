@@ -1,5 +1,5 @@
 {
-  "name": "magpie-agentone",
+  "name": "@baijiu666/magpie-agentone",
   "version": "0.1.1",
   "description": "magpie provider for AgentOne (agent-one.dev): sign in through the browser with the account's device code, or import the token of an AgentOne desktop already signed in on this machine (Windows credential store / macOS Keychain / Linux Secret Service), then run agent-one-auto over the OpenAI-compatible gateway.",
   "type": "module",
