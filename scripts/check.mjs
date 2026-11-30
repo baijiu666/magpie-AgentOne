@@ -1,5 +1,4 @@
-// scripts/check.mjs —— 交付前自查：结构、图标、模型表、脱敏、README 体量。
-// 不联网、不读凭据。
+// 交付前自查：结构、图标、模型表、脱敏、README 体量。不联网、不读凭据。
 
 import fs from "node:fs"
 import path from "node:path"

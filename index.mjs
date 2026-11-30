@@ -1,13 +1,4 @@
-// magpie-agentone —— AgentOne（agent-one.dev）的 magpie provider。
-//
-// 逆向目标：AgentOne_1.3.1_x64-setup.exe（Tauri v2 release 1.3.1，42.7 MB 单 exe）。
-// 详见 README「协议」一节与 AGENTS.md。这个入口只装配钩子，协议实现都在 src/：
-//
-//   ① 登录     浏览器设备码（RFC 8628）/ 本机导入（钥匙串）/ 粘贴 token
-//   ② 请求接管 /api/openai-compat/v1（OpenAI 兼容，Bearer）
-//   ③ 额度     /api/auth/customer/state → credits 窗口
-//
-// 三条登录路径只差「怎么拿到 token」，拿到之后统一走 get-session 校验。
+// magpie-agentone 入口：只装配钩子，协议事实见 docs/protocol.md。
 
 import { createRequire } from "node:module"
 
@@ -31,7 +22,6 @@ import { errorText } from "./src/http.mjs"
 
 const VERSION = createRequire(import.meta.url)("./package.json").version
 
-
 export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
   const fetchImpl = typeof options?.fetch === "function" ? options.fetch : globalThis.fetch
   const localDeps = {
@@ -42,7 +32,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
   // 轮询间隔的 sleep 可以注入：单测里不该真的等 5 秒。
   const sleepOpt = typeof options?.sleep === "function" ? { sleep: options.sleep } : {}
 
-  /** 三条登录路径共用这段校验。 */
   const complete = async (rawToken) => {
     const token = normalizeSecret(rawToken)
     if (!looksLikeToken(token)) {
@@ -66,7 +55,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     }
   }
 
-  /** 请求接管：只为了让「不是 agent-one-auto 的模型」有一个干净的 404，以及上游 400 的翻译。 */
+  /** 只为了让非 agent-one-auto 的模型回干净的 404，并翻译上游 400。 */
   const relay = async (input, init = {}) => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : String(input?.url ?? "")
@@ -107,7 +96,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     const headers = new Headers(init.headers ?? undefined)
     const res = await fetchImpl(url, { ...init, body, headers })
 
-    // 上游对未知模型回 400「Model unavailable」；按 magpie 的语义应该是 404 只搁置这个模型。
+    // 上游对未知模型回 400 Model unavailable；映射成 404 只搁置这个模型。
     if (res.status === 400) {
       const type = String(res.headers.get("content-type") ?? "")
       if (type.includes("json")) {
@@ -128,7 +117,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
   }
 
   return {
-    // ═══ ① provider 与静态模型表 ═══════════════════════════════════════
     config: async (cfg) => {
       cfg.provider ??= {}
       cfg.provider[PROVIDER] ??= {
@@ -146,12 +134,11 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
       icon: ICON,
 
       methods: [
-        // ── 浏览器登录：官方客户端同一套设备码 ─────────────────────────
         {
           type: "oauth",
           label: "浏览器登录（AgentOne 设备码）",
           async authorize() {
-            // authorize 只能有一次「快」请求：设备码由这里申请，等待用户全在 callback 里。
+            // authorize 只能有一次快请求：等待用户全在 callback 里。
             const flow = await requestDeviceCode({ fetchImpl })
             return {
               url: flow.verificationUriComplete || flow.verificationUri,
@@ -168,12 +155,11 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
           },
         },
 
-        // ── 本机导入：读已登录桌面端的钥匙串条目 ───────────────────────
         {
           type: "oauth",
           label: "本机导入（已登录的 AgentOne 客户端）",
           async authorize() {
-            // 只做本地读盘 / 钥匙串查询，毫秒级；不发任何出站请求。
+            // 只做本地读盘 / 钥匙串查询，毫秒级，不发任何出站请求。
             const found = await importLocalToken(localDeps)
             return {
               url: "",
@@ -196,7 +182,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
           },
         },
 
-        // ── 粘贴：手里已经有 session token 时用这条 ─────────────────────
         {
           type: "api",
           label: "AgentOne session token（粘贴）",
@@ -204,9 +189,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         },
       ],
 
-      // ═══ ② 续期 ═══════════════════════════════════════════════════════
-      // AgentOne 没有 refresh_token：会话靠官方客户端每次启动 GET /api/auth/get-session 顺延
-      // （实测 expiresAt 7 天，滚动更新）。所以唯一的新鲜来源就是「本机那份变了」。
+      // AgentOne 没有 refresh_token：本机那份变了才是新的新鲜来源。
       async refresh(auth) {
         const current = tokenOf(auth)
         if (!current) return undefined
@@ -220,7 +203,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         const session = await getSession(found.token, { fetchImpl })
         if (!session.ok) return undefined
         const who = successOf(found.token, session.session, session.user)
-        // 别拿另一个账号的 token 覆盖当前卡片。
+        // 不拿另一个账号的 token 覆盖当前卡片。
         if (auth.uid && who.uid && auth.uid !== who.uid) return undefined
         return {
           access: who.access,
@@ -230,20 +213,18 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         }
       },
 
-      // ═══ ③ 请求接管 ═══════════════════════════════════════════════════
       async loader(getAuth) {
         const auth = await getAuth()
         const token = tokenOf(auth)
         return {
           baseURL: BASE,
-          // 未登录也给空 key：让上游回它自己的 401 文案，而不是插件编一个。
+          // 未登录也给空 key：让上游回它自己的 401 文案。
           apiKey: token || "",
           headers: clientHeaders(VERSION),
           fetch: relay,
         }
       },
 
-      // ═══ ④ 额度 ═══════════════════════════════════════════════════════
       async usage(getAuth) {
         let auth
         try {
@@ -255,11 +236,10 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
       },
     },
 
-    // ═══ ⑤ 每账号模型目录 ═════════════════════════════════════════════
     provider: {
       id: PROVIDER,
       async models() {
-        // 网关没有 /models（实测 404），客户端的目录也是硬编码的一个条目。
+        // 网关没有 /models（实测 404），目录是硬编码的一个条目。
         return modelsForConfig()
       },
     },

@@ -1,20 +1,5 @@
-// src/local.mjs —— 本机导入：把「这台机器上已经登录过的 AgentOne」的 token 读出来。
-//
-// 证据（逆向 AgentOne 1.3.1）：
-//   · 前端 `Kp` 是钥匙串封装，走 Tauri 命令 `storage_get_item` / `storage_set_item`
-//     → Rust `src/keyring.rs`，service 用应用 identifier `dev.agent-one`；
-//   · 存进去的 key 有两个，值完全相同（都是同一枚 session token 的 JSON 字符串）：
-//       agent-one-web-auth-token   ← 登录态本体
-//       AGENT_ONE_API_KEY          ← provider 配置里持久化下来的 apiKey
-//   · Windows 实测（cmdkey /list）：
-//       LegacyGeneric:target=agent-one-web-auth-token.dev.agent-one   User: agent-one-web-auth-token
-//       LegacyGeneric:target=AGENT_ONE_API_KEY.dev.agent-one          User: AGENT_ONE_API_KEY
-//     ⇒ Windows 的目标名是 `<user>.<service>`，blob 是 CredWriteW 写的 UTF-16LE，
-//       内容形如 `"<32 字符 token>"`（JSON 字符串）；
-//   · macOS / Linux 用 keyring-rs 的对应后端：Keychain 的 generic-password
-//     （service = dev.agent-one、account = <key>）/ Secret Service（同样两个属性）。
-//
-// 这个模块只负责「读」，不校验、不落盘：校验在 index.mjs 里走 get-session。
+// 本机导入：读取这台机器上已登录 AgentOne 的 token。
+// 逆向依据与各平台存储位置见 docs/protocol.md「本机导入」。
 
 import os from "node:os"
 import path from "node:path"
@@ -22,17 +7,16 @@ import { readFile } from "node:fs/promises"
 
 import { normalizeSecret, looksLikeToken } from "./session.mjs"
 
-/** 桌面端用过的 identifier（安装包里还有这一串，做个兜底）。 */
+/** 桌面端用过的 identifier；安装包里还有 com.agentone.app。 */
 export const ALT_SERVICES = ["dev.agent-one", "com.agentone.app"]
-/** 两个 key 值一样，按「登录态本体优先」的顺序试。 */
+/** 两个 key 值一样，按登录态本体优先的顺序试。 */
 export const SECRET_KEYS = ["agent-one-web-auth-token", "AGENT_ONE_API_KEY"]
 
-/** 开门钥匙：环境变量与文本文件，都是有钥匙串的平台的逃生口。 */
+/** 环境变量与文本文件，是所有平台都有的逃生口。 */
 export const ENV_TOKEN = "MAGPIE_AGENTONE_TOKEN"
 
 const RUN_TIMEOUT_MS = 20_000
 
-/** 起一个子进程，永不抛：非零退出也把 stdout/stderr 交回去。 */
 export function defaultRun(file, args = [], { env = process.env, timeout = RUN_TIMEOUT_MS, input } = {}) {
   return import("node:child_process").then(
     ({ spawn }) =>
@@ -82,7 +66,7 @@ export function defaultRun(file, args = [], { env = process.env, timeout = RUN_T
 
 /**
  * @returns {Promise<{token:string, source:string, key:string, service:string, notes:string[]}>}
- *          token 为空表示没找到；notes 是给用户看的原因（永不含 secret）。
+ *          token 为空表示没找到；notes 是给用户看的原因，永不含 secret。
  */
 export async function importLocalToken({
   platform = process.platform,
@@ -94,7 +78,7 @@ export async function importLocalToken({
   const exec = run ?? ((file, args, opts) => defaultRun(file, args, { env, timeout, ...opts }))
   const notes = []
 
-  // ① 环境变量 / 文本文件：所有平台可用，Linux 上没有 secret-service 时的正路。
+  // 环境变量 / 文本文件：所有平台可用，Linux 没有 secret-service 时的正路。
   const fromEnv = normalizeSecret(env[ENV_TOKEN])
   if (looksLikeToken(fromEnv)) {
     return { token: fromEnv, source: ENV_TOKEN, key: "", service: "", notes }
@@ -136,10 +120,8 @@ async function readTokenFile({ env, home }) {
   return ""
 }
 
-// ── Windows：Credential Manager（generic credential）────────────────────────
-//
-// 只能走 P/Invoke：CredRead 拿到的是 DPAPI 解开后的明文 blob，纯 JS 无法解密。
-// 用 -EncodedCommand 传脚本（UTF-16LE base64），目标名走环境变量，避免注入与转义。
+// Windows：Credential Manager（generic credential）
+// 只能走 P/Invoke：CredRead 返回 DPAPI 解开后的明文 blob，纯 JS 无法解密。
 const PS_READ = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -198,7 +180,7 @@ async function fromWindowsCredential(exec, notes) {
   let lastError = ""
   for (const service of ALT_SERVICES) {
     for (const key of SECRET_KEYS) {
-      // CredRead 的目标名是 `<user>.<service>`（cmdkey 里看到的 LegacyGeneric target）。
+      // CredRead 的目标名是 <user>.<service>。
       const target = `${key}.${service}`
       const res = await exec("powershell", args, { env: { ...process.env, MAGPIE_AGENTONE_TARGET: target } })
       if (res.code === 0) {
@@ -240,7 +222,7 @@ export function decodeWindowsBlob(stdout) {
   return text.replace(/\u0000+$/g, "").replace(/\0+$/g, "")
 }
 
-// ── macOS：Keychain generic password ────────────────────────────────────────
+// macOS：Keychain generic password
 async function fromMacKeychain(exec, notes) {
   for (const service of ALT_SERVICES) {
     for (const key of SECRET_KEYS) {
@@ -259,7 +241,7 @@ async function fromMacKeychain(exec, notes) {
   return null
 }
 
-// ── Linux：Secret Service（secret-tool）/ kernel keyring（keyctl）────────────
+// Linux：Secret Service（secret-tool）与 kernel keyring（keyctl）
 const SECRET_TOOL_ATTRS = [
   ["service", "username"],
   ["service", "user"],

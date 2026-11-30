@@ -1,6 +1,4 @@
-// src/errors.mjs —— 稳定错误码 + OpenAI 形状的错误体。
-//
-// 词表（机器读）与文案（人读）分开：宿主只拿得到状态码，用户只看到 message。
+// 稳定错误码与 OpenAI 形状的错误体。
 
 export const CODES = Object.freeze({
   UNAUTHORIZED: "unauthorized",
@@ -21,7 +19,6 @@ export class AgentOneError extends Error {
   }
 }
 
-/** OpenAI 形状的错误体：上游自己的错误就是这种形状，插件内部错误也照写。 */
 export function errorBody(code, message, type = "invalid_request_error") {
   return { error: { message, type, code } }
 }
@@ -33,7 +30,6 @@ export function errorResponse(code, message, status = 400, type = "invalid_reque
   })
 }
 
-/** 上游错误里抽 message/code，抽不到就给整段文本。 */
 export function upstreamMessage(payload, fallback = "") {
   if (payload && typeof payload === "object") {
     const err = payload.error
@@ -50,7 +46,6 @@ export function upstreamMessage(payload, fallback = "") {
   return String(fallback || "").trim()
 }
 
-/** 设备码流程里服务端回的 error 字段。 */
 export function deviceTokenError(payload) {
   const code = typeof payload?.error === "string" ? payload.error : ""
   return code.trim()
