@@ -1,5 +1,3 @@
-// 登录态的形状：token 归一化、会话校验、账号标识。事实见 docs/protocol.md。
-
 import { ORIGIN, SESSION_PATH, REQUEST_TIMEOUT_MS } from "./provider.mjs"
 import { request } from "./http.mjs"
 import { CODES } from "./errors.mjs"
@@ -8,13 +6,10 @@ const TOKEN_MIN = 16
 const TOKEN_MAX = 512
 const TOKEN_RE = /^[A-Za-z0-9._~+/-]+=*$/
 
-/** 把从别处读到的字符串归一成裸 token。 */
 export function normalizeSecret(raw) {
   if (raw == null) return ""
   let value = typeof raw === "string" ? raw.trim() : raw
   if (typeof value === "string" && value) {
-    // 桌面端用 JSON.stringify 后写进钥匙串，读回来是带引号的字符串；
-    // 有些工具会再多包一层对象。
     if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
       try {
         const parsed = JSON.parse(value)
@@ -53,7 +48,6 @@ export function tokenOf(auth) {
   return token && looksLikeToken(token) ? token : ""
 }
 
-/** 200 + { user } 有效；401/403 或 200 但没有 user 失效。 */
 export async function getSession(token, { fetchImpl = globalThis.fetch, origin = ORIGIN } = {}) {
   if (!looksLikeToken(token)) {
     return { ok: false, status: 0, reason: CODES.BAD_TOKEN, session: null, user: null }
@@ -70,12 +64,10 @@ export async function getSession(token, { fetchImpl = globalThis.fetch, origin =
   if (res.status === 401 || res.status === 403) {
     return { ok: false, status: res.status, reason: CODES.UNAUTHORIZED, session, user }
   }
-  // better-auth 在会话不存在时也可能 200 + null。
   if (res.status === 200) return { ok: false, status: 200, reason: CODES.UNAUTHORIZED, session, user }
   return { ok: false, status: res.status, reason: CODES.UPSTREAM, session, user }
 }
 
-/** accountId 给人看（邮箱 → 昵称），uid 给宿主去重；expires 用毫秒时间戳。 */
 export function accountOf({ user, session }) {
   const email = typeof user?.email === "string" ? user.email.trim() : ""
   const name = typeof user?.name === "string" ? user.name.trim() : ""

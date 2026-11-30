@@ -1,5 +1,3 @@
-// 稳定错误码与 OpenAI 形状的错误体。
-
 export const CODES = Object.freeze({
   UNAUTHORIZED: "unauthorized",
   DEVICE_EXPIRED: "device_code_expired",
