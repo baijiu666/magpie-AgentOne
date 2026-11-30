@@ -1,5 +1,3 @@
-// 所有出站 JSON 请求的唯一出口；better-auth 的 pending 语义见 docs/protocol.md。
-
 import { AgentOneError, CODES } from "./errors.mjs"
 
 export const JSON_HEADERS = Object.freeze({ "content-type": "application/json", accept: "application/json" })

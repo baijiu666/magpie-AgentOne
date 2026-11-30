@@ -1,5 +1,3 @@
-// 额度：GET /api/auth/customer/state → magpie usage。Polar 字段实测见 docs/protocol.md。
-
 import { CUSTOMER_STATE_PATH, ORIGIN, REQUEST_TIMEOUT_MS } from "./provider.mjs"
 import { request } from "./http.mjs"
 
@@ -52,7 +50,6 @@ export function usageFromCustomer(state) {
     consumed = round2(consumed)
     credited = round2(credited)
     balance = round2(balance)
-    // used 必填：耗尽的号要能沉底，不能因为没上报被当成 0%。
     const used = hasLimit ? Math.max(0, round2((consumed / credited) * 100)) : 0
     windows.push({
       name: "Credits",
@@ -63,11 +60,9 @@ export function usageFromCustomer(state) {
       ...(periodEnd ? { resetsAt: periodEnd } : {}),
     })
   } else {
-    // 没有任何 meter：只展示，不参与路由打分。
     windows.push({ name: "Credits", used: 0, aside: true, display: "上限未知" })
   }
 
-  // 不再单独给 balance：它和 credits 窗口是同一个数，卡片会重复成两行。
   return {
     plan,
     ...(customer.name || customer.email ? { user: String(customer.name || customer.email) } : {}),
@@ -105,4 +100,3 @@ export async function readUsage(token, { fetchImpl = globalThis.fetch } = {}) {
     return { windows: [], error: `额度数据解析失败：${error?.message ?? error}` }
   }
 }
-

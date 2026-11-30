@@ -1,5 +1,3 @@
-// magpie-agentone 入口：只装配钩子，协议事实见 docs/protocol.md。
-
 import { createRequire } from "node:module"
 
 import {
@@ -29,7 +27,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     ...(typeof options?.run === "function" ? { run: options.run } : {}),
     ...(typeof options?.home === "string" ? { home: options.home } : {}),
   }
-  // 轮询间隔的 sleep 可以注入：单测里不该真的等 5 秒。
   const sleepOpt = typeof options?.sleep === "function" ? { sleep: options.sleep } : {}
 
   const complete = async (rawToken) => {
@@ -55,7 +52,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     }
   }
 
-  /** 只为了让非 agent-one-auto 的模型回干净的 404，并翻译上游 400。 */
   const relay = async (input, init = {}) => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : String(input?.url ?? "")
@@ -96,7 +92,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     const headers = new Headers(init.headers ?? undefined)
     const res = await fetchImpl(url, { ...init, body, headers })
 
-    // 上游对未知模型回 400 Model unavailable；映射成 404 只搁置这个模型。
     if (res.status === 400) {
       const type = String(res.headers.get("content-type") ?? "")
       if (type.includes("json")) {
@@ -123,7 +118,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         name: PROVIDER_NAME,
         npm: SDK,
         api: BASE,
-        // 网关没有 /models，未登录也必须有内容，否则界面显示 0 models。
         models: modelsForConfig(),
         searches: false,
       }
@@ -138,7 +132,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
           type: "oauth",
           label: "浏览器登录（AgentOne 设备码）",
           async authorize() {
-            // authorize 只能有一次快请求：等待用户全在 callback 里。
             const flow = await requestDeviceCode({ fetchImpl })
             return {
               url: flow.verificationUriComplete || flow.verificationUri,
@@ -159,7 +152,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
           type: "oauth",
           label: "本机导入（已登录的 AgentOne 客户端）",
           async authorize() {
-            // 只做本地读盘 / 钥匙串查询，毫秒级，不发任何出站请求。
             const found = await importLocalToken(localDeps)
             return {
               url: "",
@@ -189,7 +181,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         },
       ],
 
-      // AgentOne 没有 refresh_token：本机那份变了才是新的新鲜来源。
       async refresh(auth) {
         const current = tokenOf(auth)
         if (!current) return undefined
@@ -203,7 +194,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         const session = await getSession(found.token, { fetchImpl })
         if (!session.ok) return undefined
         const who = successOf(found.token, session.session, session.user)
-        // 不拿另一个账号的 token 覆盖当前卡片。
         if (auth.uid && who.uid && auth.uid !== who.uid) return undefined
         return {
           access: who.access,
@@ -218,7 +208,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
         const token = tokenOf(auth)
         return {
           baseURL: BASE,
-          // 未登录也给空 key：让上游回它自己的 401 文案。
           apiKey: token || "",
           headers: clientHeaders(VERSION),
           fetch: relay,
@@ -239,7 +228,6 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
     provider: {
       id: PROVIDER,
       async models() {
-        // 网关没有 /models（实测 404），目录是硬编码的一个条目。
         return modelsForConfig()
       },
     },
@@ -247,4 +235,3 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
 }
 
 export default AgentOneAuthPlugin
-

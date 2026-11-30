@@ -7,6 +7,7 @@
 - 前端资源（122 个 asset）从 exe 里 brotli 解出，登录逻辑在 `index-*.js`。
 - 官方客户端对 `https://www.agent-one.dev` 用 better-auth，插件列表里有
   `@better-auth/device-authorization`。
+- 客户端里的 provider id 是 `agent-one`。模型 id 带前缀 `agent-one.`。
 - 网关是 `https://www.agent-one.dev/api/openai-compat/v1`（OpenAI 兼容，Bearer）。
 - 实测 `/models` 是 Next.js 404，所以模型表只能静态写死。
 - 客户端模型表硬编码一个条目：
@@ -26,6 +27,7 @@ GET  /api/auth/customer/state Bearer token
 ```
 
 - `grant_type` 是 RFC 8628 的 `urn:ietf:params:oauth:grant-type:device_code`。
+  客户端里这个常量名是 `SO`。
 - 客户端打开授权页的地址是 `https://www.agent-one.dev/device`。
 - 设备码默认：`expires_in=1800`、`interval=5`。
 
@@ -46,6 +48,8 @@ GET  /api/auth/customer/state Bearer token
 - 客户端每次启动都会 `GET /api/auth/get-session`，better-auth 会顺延会话。
   所以只要桌面端还在用，本机导入拿到的 token 一直有效。
 - better-auth 在会话不存在时也可能回 200 + null。
+- 只有 `200` 且响应带 `user` 才算有效。`200` 加 `null` 视为失效。
+- 站点不返回 `refresh_token`。桌面端启动时的会话顺延是唯一的续期来源。
 - 归一化认这些输入：裸 token、JSON 字符串 `"abc"`、带引号/换行的粘贴、
   `{ access_token | token | key | value }` 形状的对象 JSON。
 

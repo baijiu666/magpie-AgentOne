@@ -1,5 +1,3 @@
-// 浏览器登录：RFC 8628 设备授权码。端点与实测响应见 docs/protocol.md。
-
 import {
   CLIENT_ID,
   DEVICE_CODE_PATH,
@@ -14,7 +12,6 @@ import {
 import { request } from "./http.mjs"
 import { AgentOneError, CODES, deviceTokenError, upstreamMessage } from "./errors.mjs"
 
-/** authorize() 里只该有这一个网络请求，必须快。 */
 export async function requestDeviceCode({
   fetchImpl = globalThis.fetch,
   origin = ORIGIN,
@@ -47,7 +44,6 @@ export async function requestDeviceCode({
   }
 }
 
-/** 轮询直到用户确认；callback 里调用，返回裸 token。 */
 export async function waitForDeviceToken(
   {
     deviceCode,
@@ -81,18 +77,18 @@ export async function waitForDeviceToken(
     }
 
     const code = deviceTokenError(payload)
-    if (code === "authorization_pending") {
-      // 还没点确认：继续等。
-    } else if (code === "slow_down") {      wait += 5_000
-    } else if (code === "access_denied") {
-      throw new AgentOneError(CODES.DEVICE_DENIED, "你在网页上拒绝了这个登录请求")
-    } else if (code === "expired_token") {
-      throw new AgentOneError(CODES.DEVICE_EXPIRED, "设备码已过期：请重新发起登录")
-    } else {
-      const detail = upstreamMessage(payload, res.text)
-      // 4xx 且带原话：真拒绝；5xx 继续轮询到超时。
-      if (detail && res.status < 500) throw new AgentOneError(CODES.UPSTREAM, `换 token 失败：${detail}`)
-      if (res.status === 200) throw new AgentOneError(CODES.UPSTREAM, "上游没有返回 access_token")
+    if (code !== "authorization_pending") {
+      if (code === "slow_down") {
+        wait += 5_000
+      } else if (code === "access_denied") {
+        throw new AgentOneError(CODES.DEVICE_DENIED, "你在网页上拒绝了这个登录请求")
+      } else if (code === "expired_token") {
+        throw new AgentOneError(CODES.DEVICE_EXPIRED, "设备码已过期：请重新发起登录")
+      } else {
+        const detail = upstreamMessage(payload, res.text)
+        if (detail && res.status < 500) throw new AgentOneError(CODES.UPSTREAM, `换 token 失败：${detail}`)
+        if (res.status === 200) throw new AgentOneError(CODES.UPSTREAM, "上游没有返回 access_token")
+      }
     }
 
     if (now() + wait > deadline) {

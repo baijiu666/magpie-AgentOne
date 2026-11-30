@@ -1,18 +1,12 @@
-// 本机导入：读取这台机器上已登录 AgentOne 的 token。
-// 逆向依据与各平台存储位置见 docs/protocol.md「本机导入」。
-
 import os from "node:os"
 import path from "node:path"
 import { readFile } from "node:fs/promises"
 
 import { normalizeSecret, looksLikeToken } from "./session.mjs"
 
-/** 桌面端用过的 identifier；安装包里还有 com.agentone.app。 */
 export const ALT_SERVICES = ["dev.agent-one", "com.agentone.app"]
-/** 两个 key 值一样，按登录态本体优先的顺序试。 */
 export const SECRET_KEYS = ["agent-one-web-auth-token", "AGENT_ONE_API_KEY"]
 
-/** 环境变量与文本文件，是所有平台都有的逃生口。 */
 export const ENV_TOKEN = "MAGPIE_AGENTONE_TOKEN"
 
 const RUN_TIMEOUT_MS = 20_000
@@ -64,10 +58,6 @@ export function defaultRun(file, args = [], { env = process.env, timeout = RUN_T
   )
 }
 
-/**
- * @returns {Promise<{token:string, source:string, key:string, service:string, notes:string[]}>}
- *          token 为空表示没找到；notes 是给用户看的原因，永不含 secret。
- */
 export async function importLocalToken({
   platform = process.platform,
   run,
@@ -78,7 +68,6 @@ export async function importLocalToken({
   const exec = run ?? ((file, args, opts) => defaultRun(file, args, { env, timeout, ...opts }))
   const notes = []
 
-  // 环境变量 / 文本文件：所有平台可用，Linux 没有 secret-service 时的正路。
   const fromEnv = normalizeSecret(env[ENV_TOKEN])
   if (looksLikeToken(fromEnv)) {
     return { token: fromEnv, source: ENV_TOKEN, key: "", service: "", notes }
@@ -120,8 +109,6 @@ async function readTokenFile({ env, home }) {
   return ""
 }
 
-// Windows：Credential Manager（generic credential）
-// 只能走 P/Invoke：CredRead 返回 DPAPI 解开后的明文 blob，纯 JS 无法解密。
 const PS_READ = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -180,7 +167,6 @@ async function fromWindowsCredential(exec, notes) {
   let lastError = ""
   for (const service of ALT_SERVICES) {
     for (const key of SECRET_KEYS) {
-      // CredRead 的目标名是 <user>.<service>。
       const target = `${key}.${service}`
       const res = await exec("powershell", args, { env: { ...process.env, MAGPIE_AGENTONE_TARGET: target } })
       if (res.code === 0) {
@@ -195,7 +181,6 @@ async function fromWindowsCredential(exec, notes) {
       }
       lastError = `${target}：powershell 退出码 ${res.code}${trimError(res.stderr)}`
       notes.push(lastError)
-      // 脚本本身起不来（没有 PowerShell / Add-Type 被策略拦下）就不要再试剩下的组合。
       if (res.code === -1 || res.code === -2) return null
     }
   }
@@ -203,7 +188,6 @@ async function fromWindowsCredential(exec, notes) {
   return null
 }
 
-/** Windows 的 blob 是 UTF-16LE，尾部带 \0；base64 由 PowerShell 输出。 */
 export function decodeWindowsBlob(stdout) {
   const b64 = String(stdout ?? "").trim().split(/\r?\n/).pop()?.trim() ?? ""
   if (!b64) return ""
@@ -214,7 +198,6 @@ export function decodeWindowsBlob(stdout) {
     return ""
   }
   let text = bytes.toString("utf16le")
-  // 万一某个平台写的是 UTF-8（旧版 / 手改），按可打印比例挑一个。
   if (!/^[\x20-\x7e"'{}[\]:,\s]+$/.test(text)) {
     const utf8 = bytes.toString("utf8")
     if (/^[\x20-\x7e"'{}[\]:,\s]+$/.test(utf8)) text = utf8
@@ -222,7 +205,6 @@ export function decodeWindowsBlob(stdout) {
   return text.replace(/\u0000+$/g, "").replace(/\0+$/g, "")
 }
 
-// macOS：Keychain generic password
 async function fromMacKeychain(exec, notes) {
   for (const service of ALT_SERVICES) {
     for (const key of SECRET_KEYS) {
@@ -233,7 +215,6 @@ async function fromMacKeychain(exec, notes) {
         notes.push(`${service}/${key}：内容不像 token`)
         continue
       }
-      // 44 = item could not be found
       notes.push(`${service}/${key}：security 退出码 ${res.code}${trimError(res.stderr)}`)
       if (res.code === -1 || res.code === -2) return null
     }
@@ -241,7 +222,6 @@ async function fromMacKeychain(exec, notes) {
   return null
 }
 
-// Linux：Secret Service（secret-tool）与 kernel keyring（keyctl）
 const SECRET_TOOL_ATTRS = [
   ["service", "username"],
   ["service", "user"],
@@ -300,4 +280,3 @@ function trimError(stderr) {
   const text = String(stderr ?? "").trim().replace(/\s+/g, " ")
   return text ? ` · ${text.slice(0, 160)}` : ""
 }
-
