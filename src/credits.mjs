@@ -11,7 +11,11 @@ export async function readCustomerState(token, { fetchImpl = globalThis.fetch, o
   return res
 }
 
-const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : null)
+const num = (value) => {
+  if (value === null || value === undefined || value === "") return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
 
 function isoOr(value) {
   const text = String(value ?? "").trim()
@@ -30,37 +34,47 @@ export function usageFromCustomer(state) {
   const currency = String(sub?.currency ?? "").trim().toUpperCase()
   const plan = !sub ? "Free" : amount && amount > 0 ? `${currency || "USD"} ${amount}/${sub?.recurring_interval || "mo"}` : "Free"
 
-  const windows = []
-  if (meters.length > 0) {
-    let consumed = 0
-    let credited = 0
-    let balance = 0
-    let hasLimit = false
-    for (const meter of meters) {
-      const c = num(meter.consumed_units)
-      const l = num(meter.credited_units)
-      const b = num(meter.balance)
-      if (c !== null) consumed += c
-      if (l !== null) {
-        credited += l
-        if (l > 0) hasLimit = true
-      }
-      if (b !== null) balance += b
+  let consumed = 0
+  let credited = 0
+  let balance = 0
+  let hasLimit = false
+  let hasBalance = false
+  for (const meter of meters) {
+    const c = num(meter.consumed_units)
+    const l = num(meter.credited_units)
+    const b = num(meter.balance)
+    if (c !== null) consumed += c
+    if (l !== null) {
+      credited += l
+      if (l > 0) hasLimit = true
     }
-    consumed = round2(consumed)
-    credited = round2(credited)
-    balance = round2(balance)
-    const used = hasLimit ? Math.max(0, round2((consumed / credited) * 100)) : 0
+    if (b !== null) {
+      balance += b
+      hasBalance = true
+    }
+  }
+  consumed = round2(consumed)
+  credited = round2(credited)
+  balance = round2(balance)
+
+  const windows = []
+  if (hasLimit) {
     windows.push({
       name: "Credits",
-      used,
-      ...(hasLimit
-        ? { amount: consumed, limit: credited, unit: "credits", display: `${fmt(consumed)} / ${fmt(credited)} credits` }
-        : { aside: true, display: `${fmt(balance)} credits（上限未知）` }),
+      used: Math.max(0, round2((consumed / credited) * 100)),
+      amount: consumed,
+      limit: credited,
+      unit: "credits",
+      display: `${fmt(consumed)} / ${fmt(credited)} credits`,
       ...(periodEnd ? { resetsAt: periodEnd } : {}),
     })
-  } else {
-    windows.push({ name: "Credits", used: 0, aside: true, display: "上限未知" })
+  } else if (hasBalance) {
+    windows.push({
+      name: "Credits",
+      balance,
+      unit: "Credits",
+      display: `${fmt(balance)} credits`,
+    })
   }
 
   return {
