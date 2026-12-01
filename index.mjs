@@ -130,7 +130,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
       methods: [
         {
           type: "oauth",
-          label: "浏览器登录（AgentOne 设备码）",
+          label: "浏览器登录",
           async authorize() {
             const flow = await requestDeviceCode({ fetchImpl })
             return {
@@ -150,7 +150,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
 
         {
           type: "oauth",
-          label: "本机导入（已登录的 AgentOne 客户端）",
+          label: "从本机导入",
           async authorize() {
             const found = await importLocalToken(localDeps)
             return {
@@ -176,7 +176,7 @@ export const AgentOneAuthPlugin = async (_ctx = {}, options = {}) => {
 
         {
           type: "api",
-          label: "AgentOne session token（粘贴）",
+          label: "粘贴 token",
           placeholder: "32 位 session token，或 Bearer 后面的那一串",
         },
       ],
